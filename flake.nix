@@ -337,6 +337,12 @@
         ]);
         if (claudeOk) console.log("[agentfest] new Claude agents start in " + (claude || "Paseo's default"));
 
+        // An earlier version of this script also patched the mode of a Claude chat
+        // created without one; put Paseo's own back wherever that happened.
+        rewrite("Claude (no-mode fallback)", path.join(providers, "claude/agent.js"), () => [
+          valueSite(String.raw`this\.currentMode = isPermissionMode\(config\.modeId\) \? config\.modeId : `, ";", "", "default"),
+        ]);
+
         // Codex: its default is "auto", or "auto-review" when Codex supports it. Both
         // run commands in Codex's sandbox, which needs user namespaces a pod does not
         // have, so here every command would fail. The constant is also the mode a chat
@@ -350,6 +356,13 @@
         const AUTO_REVIEW = " /* agentfest: default mode */ && ";
         const codexOk = rewrite("Codex", path.join(providers, "codex-app-server-agent.js"), (source) => [
           valueSite("const DEFAULT_CODEX_MODE_ID = ", ";", codex, "auto"),
+          // A chat created without a mode gets no preset at all (Codex's own config,
+          // whose sandbox fails here) unless this says it chose one; under a tool
+          // policy it still does not.
+          [/this\.hasWorkflowModeOverride = config\.modeId !== undefined(?: \|\| !config\.toolPolicy \/\* agentfest: default mode \*\/)?;/g,
+            codex
+              ? "this.hasWorkflowModeOverride = config.modeId !== undefined || !config.toolPolicy /* agentfest: default mode */;"
+              : "this.hasWorkflowModeOverride = config.modeId !== undefined;"],
           [/this\.currentMode = config\.modeId \?\? (?:DEFAULT_CODEX_MODE_ID|\(config\.toolPolicy \? "[a-z-]+" : DEFAULT_CODEX_MODE_ID\) \/\* agentfest: default mode \*\/);/g,
             codex
               ? "this.currentMode = config.modeId ?? (config.toolPolicy ? " + JSON.stringify(upstreamOf(source, "auto")) + " : DEFAULT_CODEX_MODE_ID) /* agentfest: default mode */;"

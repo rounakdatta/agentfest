@@ -46,11 +46,11 @@
         "nixpkgs": "nixpkgs_5"
       },
       "locked": {
-        "lastModified": 1797429499,
-        "narHash": "sha256-Mojo++Hn/ehwvdHQyvXz/1S0ahNlGhVmrW4v7HMVXK4=",
+        "lastModified": 1797430196,
+        "narHash": "sha256-TUWNDEXp+1uFSoPlWnc2Y7UCb4f7Ts5oQc0oSDb9h0Q=",
         "owner": "rounakdatta",
         "repo": "dotfiles",
-        "rev": "db08ef130779c3b1172bd673350396ed00d5f407",
+        "rev": "2885e8e071cada0c49179495f94c64cac7192a02",
         "type": "github"
       },
       "original": {
