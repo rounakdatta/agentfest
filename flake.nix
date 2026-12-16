@@ -238,40 +238,102 @@
         console.log("[agentfest] relay clients must present the daemon password");
       '';
 
-      # The mode new Claude agents start in, in every client, moved from
-      # Paseo's hardcoded "auto" to AGENTFEST_PASEO_CLAUDE_DEFAULT_MODE (the
-      # chart's paseo.claudeDefaultMode). Paseo's config has no key for it:
-      # claudeModeCatalog() returns a literal, and the app preselects whatever
-      # that says. Everything else a new agent starts with — model, thinking
-      # level, profiles, projects — is ordinary Paseo config, declared in
-      # dotfiles (configs/paseo).
+      # The modes new agents start in, in every client. Paseo's config has no
+      # key for either, so the launcher patches its defaults at each start:
       #
-      # A preference, not a lock, so unlike paseoHarden this fails soft: if an
+      #   Claude  AGENTFEST_PASEO_CLAUDE_DEFAULT_MODE (chart paseo.claudeDefaultMode)
+      #           in place of Paseo's "auto".
+      #   Codex   AGENTFEST_PASEO_CODEX_DEFAULT_MODE (chart paseo.codexDefaultMode)
+      #           in place of "auto-review" / "auto". Both run Codex's commands in
+      #           its sandbox, which needs user namespaces this pod does not have,
+      #           so there every command fails. That matters most when a chat
+      #           moves from Claude to Codex: the app preselects this default.
+      #
+      # Everything else a new agent starts with -- model, thinking level,
+      # profiles, projects -- is ordinary Paseo config, declared in dotfiles
+      # (configs/paseo). The patterns cover Paseo 0.16 and 0.21, so a rollback
+      # keeps the defaults too.
+      #
+      # Preferences, not locks, so unlike paseoHarden this fails soft: if an
       # upgrade reshapes the code, Paseo starts with its own default and the log
-      # says so. An unset value writes "auto" back, so removing the chart value
-      # really does restore upstream behaviour.
+      # says so. An unset value writes upstream's code back, so removing a chart
+      # value really does restore upstream behaviour.
       paseoDefaults = pkgs.writeText "agentfest-paseo-defaults.mjs" ''
         import { readFileSync, writeFileSync } from "node:fs";
         import path from "node:path";
 
-        const [serverRoot, wanted] = process.argv.slice(2);
-        const modes = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"];
-        if (!modes.includes(wanted)) {
-          console.error("[agentfest] WARNING: unknown Claude mode " + JSON.stringify(wanted) + "; Paseo keeps its own default");
-          process.exit(0);
+        const [serverRoot, claudeWanted = "auto", codexWanted = ""] = process.argv.slice(2);
+        const MARK = " /* agentfest: default mode */";
+        const providers = path.join(serverRoot, "dist/server/server/agent/providers");
+
+        // Rewrites every site in one file, or none: a file whose sites are not all
+        // where they are expected is left as Paseo ships it, and the log says so.
+        function rewrite(label, file, sites) {
+          let source;
+          try {
+            source = readFileSync(file, "utf8");
+          } catch {
+            console.error("[agentfest] WARNING: no " + file + "; " + label + " keeps Paseo's own default");
+            return false;
+          }
+          let next = source;
+          for (const [pattern, replace] of sites) {
+            const found = (next.match(pattern) ?? []).length;
+            if (found !== 1) {
+              console.error("[agentfest] WARNING: " + found + " " + label + " default-mode sites in " + file + ", expected 1; " + label + " keeps Paseo's own default");
+              return false;
+            }
+            next = next.replace(pattern, replace);
+          }
+          if (next !== source) writeFileSync(file, next);
+          return true;
         }
 
-        const file = path.join(serverRoot, "dist/server/server/agent/providers/claude/agent.js");
-        const pattern = /return \{ modes: DEFAULT_MODES, defaultModeId: "[A-Za-z]+"(?: \/\* agentfest: default mode \*\/)? \};/g;
-        const source = readFileSync(file, "utf8");
-        const found = (source.match(pattern) ?? []).length;
-        if (found !== 1) {
-          console.error("[agentfest] WARNING: " + found + " default-mode sites in " + file + ", expected 1; Paseo keeps its own default");
-          process.exit(0);
+        // Claude. Paseo <= 0.16 returned a literal from claudeModeCatalog(); 0.21 has
+        // claudeDefaultMode(env), which keeps "default" for Bedrock and Vertex.
+        const claudeModes = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"];
+        if (!claudeModes.includes(claudeWanted)) {
+          console.error("[agentfest] WARNING: unknown Claude mode " + JSON.stringify(claudeWanted) + "; Paseo keeps its own default");
+        } else {
+          const file = path.join(providers, "claude/agent.js");
+          const source = readFileSync(file, "utf8");
+          const mark = claudeWanted === "auto" ? "" : MARK;
+          const sites = source.includes("function claudeDefaultMode(env)")
+            ? [[/(function claudeDefaultMode\(env\) \{[^}]*?: )"[A-Za-z]+"(?: \/\* agentfest: default mode \*\/)?;/g,
+                "$1" + JSON.stringify(claudeWanted) + mark + ";"]]
+            : [[/return \{ modes: DEFAULT_MODES, defaultModeId: "[A-Za-z]+"(?: \/\* agentfest: default mode \*\/)? \};/g,
+                "return { modes: DEFAULT_MODES, defaultModeId: " + JSON.stringify(claudeWanted) + mark + " };"]];
+          if (rewrite("Claude", file, sites)) console.log("[agentfest] new Claude agents start in " + claudeWanted);
         }
-        const replacement = "return { modes: DEFAULT_MODES, defaultModeId: " + JSON.stringify(wanted) + " /* agentfest: default mode */ };";
-        writeFileSync(file, source.replace(pattern, replacement));
-        console.log("[agentfest] new Claude agents start in " + wanted);
+
+        // Codex: its default is "auto", or "auto-review" when Codex supports it. Both
+        // run commands in Codex's sandbox, which needs user namespaces a pod does not
+        // have, so here every command would fail. Unset means Paseo's own behaviour.
+        const codexModes = ["read-only", "auto", "auto-review", "full-access"];
+        if (codexWanted !== "" && !codexModes.includes(codexWanted)) {
+          console.error("[agentfest] WARNING: unknown Codex mode " + JSON.stringify(codexWanted) + "; Paseo keeps its own default");
+        } else {
+          const upstream = codexWanted === "";
+          const wanted = upstream ? "auto" : codexWanted;
+          // The constant, then the two places that prefer auto-review over it: the
+          // catalog the apps preselect from, and the default a new chat resolves.
+          // auto-review stays on the list of modes; it just stops being the default.
+          const sites = [
+            [/const DEFAULT_CODEX_MODE_ID = "[a-z-]+"(?: \/\* agentfest: default mode \*\/)?;/g,
+              "const DEFAULT_CODEX_MODE_ID = " + JSON.stringify(wanted) + (upstream ? "" : MARK) + ";"],
+            [/defaultModeId: (?:autoReviewEnabled|\(false \/\* agentfest: default mode \*\/ && autoReviewEnabled\)) \? "auto-review"/g,
+              upstream
+                ? 'defaultModeId: autoReviewEnabled ? "auto-review"'
+                : "defaultModeId: (false" + MARK + ' && autoReviewEnabled) ? "auto-review"'],
+            [/return \((?:await this\.resolveAutoReviewEnabled\(input\.signal\)|false \/\* agentfest: default mode \*\/ && await this\.resolveAutoReviewEnabled\(input\.signal\))\)/g,
+              upstream
+                ? "return (await this.resolveAutoReviewEnabled(input.signal))"
+                : "return (false" + MARK + " && await this.resolveAutoReviewEnabled(input.signal))"],
+          ];
+          if (rewrite("Codex", path.join(providers, "codex-app-server-agent.js"), sites)) {
+            console.log("[agentfest] new Codex agents start in " + (upstream ? "Paseo's default" : codexWanted));
+          }
+        }
       '';
 
       # What tini runs: Paseo's own supervisor, restarted if it ever exits.
@@ -346,7 +408,7 @@
               wait $! || true
               continue
             fi
-            node ${paseoDefaults} "$SERVER_ROOT" "''${AGENTFEST_PASEO_CLAUDE_DEFAULT_MODE:-auto}" || true
+            node ${paseoDefaults} "$SERVER_ROOT" "''${AGENTFEST_PASEO_CLAUDE_DEFAULT_MODE:-auto}" "''${AGENTFEST_PASEO_CODEX_DEFAULT_MODE:-}" || true
 
             mkdir -p "$PASEO_HOME"
             rm -f "$PASEO_HOME/paseo.pid"
