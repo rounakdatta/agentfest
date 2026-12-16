@@ -242,14 +242,16 @@
       # key for either, so the launcher patches its defaults at each start:
       #
       #   Claude  AGENTFEST_PASEO_CLAUDE_DEFAULT_MODE (chart paseo.claudeDefaultMode)
-      #           in place of Paseo's "auto" (what the apps preselect) and its
-      #           "default" (a chat created without a mode, e.g. by another
-      #           agent or the CLI: it asks before every tool).
+      #           in place of Paseo's "auto", the mode the apps preselect. A chat
+      #           created without a mode keeps "default": Paseo Hub's agents are
+      #           created that way, under a tool policy only that mode enforces.
       #   Codex   AGENTFEST_PASEO_CODEX_DEFAULT_MODE (chart paseo.codexDefaultMode)
-      #           in place of "auto-review" / "auto". Both run Codex's commands in
-      #           its sandbox, which needs user namespaces this pod does not have,
-      #           so there every command fails. That matters most when a chat
-      #           moves from Claude to Codex: the app preselects this default.
+      #           in place of "auto-review" / "auto", also for chats created
+      #           without a mode, except those under a tool policy. Both run
+      #           Codex's commands in its sandbox, which needs user namespaces
+      #           this pod does not have, so there every command fails. That
+      #           matters most when a chat moves from Claude to Codex: the app
+      #           preselects this default.
       #
       # Everything else a new agent starts with -- model, thinking level,
       # profiles, projects -- is ordinary Paseo config, declared in dotfiles
@@ -307,6 +309,14 @@
           return true;
         }
 
+        // Upstream's value of the Codex constant: what its marker records, else its
+        // literal (a file not yet patched), else the legacy default.
+        function upstreamOf(source, legacy) {
+          const m = source.match(/const DEFAULT_CODEX_MODE_ID = "([a-z-]+)"( \/\* agentfest: default mode(?:, upstream "([a-z-]+)")? \*\/)?;/);
+          if (!m) return legacy;
+          return m[3] ?? (m[2] ? legacy : m[1]);
+        }
+
         // An unknown value is treated as unset: Paseo's own default, not a stale patch.
         function chosen(label, value, modes) {
           if (value === "" || modes.includes(value)) return value;
@@ -316,28 +326,34 @@
 
         // Claude: the default the apps preselect (Paseo 0.21: claudeDefaultMode(env),
         // which keeps "default" for Bedrock and Vertex; 0.16: a literal in the mode
-        // catalog), and the mode a chat created without one starts in ("default",
-        // which asks before every tool: an agent created by another agent or the CLI
-        // would sit waiting for an answer nobody gives).
+        // catalog). A chat created without a mode keeps Paseo's "default", which asks
+        // before a tool: daemon-run agents (Paseo Hub's) are created that way, under a
+        // tool policy that only that asking enforces.
         const claude = chosen("Claude", claudeArg === "auto" ? "" : claudeArg, ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]);
         const claudeOk = rewrite("Claude", path.join(providers, "claude/agent.js"), (source) => [
           source.includes("function claudeDefaultMode(env)")
-            ? valueSite(String.raw`function claudeDefaultMode\(env\) \{[^}]*?: `, ";", claude)
+            ? valueSite(String.raw`function claudeDefaultMode\(env\) \{[^}]*?: `, ";", claude, "auto")
             : valueSite(String.raw`return \{ modes: DEFAULT_MODES, defaultModeId: `, " \\};", claude, "auto"),
-          valueSite(String.raw`this\.currentMode = isPermissionMode\(config\.modeId\) \? config\.modeId : `, ";", claude),
         ]);
         if (claudeOk) console.log("[agentfest] new Claude agents start in " + (claude || "Paseo's default"));
 
         // Codex: its default is "auto", or "auto-review" when Codex supports it. Both
         // run commands in Codex's sandbox, which needs user namespaces a pod does not
         // have, so here every command would fail. The constant is also the mode a chat
-        // created without one starts in; the two other sites prefer auto-review over
-        // it (the catalog the apps preselect from, and the default a new chat
-        // resolves). auto-review stays on the list of modes.
+        // created without one starts in, so a chat created by another agent or the CLI
+        // works too; one under a tool policy (a daemon-run agent: Paseo Hub's, which
+        // that policy confines) keeps upstream's mode, so nothing it was denied runs.
+        // The two conditional sites prefer auto-review over the constant (the catalog
+        // the apps preselect from, and the default a new chat resolves); auto-review
+        // stays on the list of modes.
         const codex = chosen("Codex", codexArg, ["read-only", "auto", "auto-review", "full-access"]);
         const AUTO_REVIEW = " /* agentfest: default mode */ && ";
-        const codexOk = rewrite("Codex", path.join(providers, "codex-app-server-agent.js"), () => [
-          valueSite("const DEFAULT_CODEX_MODE_ID = ", ";", codex),
+        const codexOk = rewrite("Codex", path.join(providers, "codex-app-server-agent.js"), (source) => [
+          valueSite("const DEFAULT_CODEX_MODE_ID = ", ";", codex, "auto"),
+          [/this\.currentMode = config\.modeId \?\? (?:DEFAULT_CODEX_MODE_ID|\(config\.toolPolicy \? "[a-z-]+" : DEFAULT_CODEX_MODE_ID\) \/\* agentfest: default mode \*\/);/g,
+            codex
+              ? "this.currentMode = config.modeId ?? (config.toolPolicy ? " + JSON.stringify(upstreamOf(source, "auto")) + " : DEFAULT_CODEX_MODE_ID) /* agentfest: default mode */;"
+              : "this.currentMode = config.modeId ?? DEFAULT_CODEX_MODE_ID;"],
           [/defaultModeId: (?:autoReviewEnabled|\(false \/\* agentfest: default mode \*\/ && autoReviewEnabled\)) \? "auto-review"/g,
             codex ? "defaultModeId: (false" + AUTO_REVIEW + 'autoReviewEnabled) ? "auto-review"' : 'defaultModeId: autoReviewEnabled ? "auto-review"'],
           [/return \((?:await this\.resolveAutoReviewEnabled\(input\.signal\)|false \/\* agentfest: default mode \*\/ && await this\.resolveAutoReviewEnabled\(input\.signal\))\)/g,
