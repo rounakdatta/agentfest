@@ -77,10 +77,11 @@ paseo:
   webUi:
     enabled: false
 
-  # The mode new Claude agents start in, in every client: one of plan,
-  # default, acceptEdits, auto, bypassPermissions. Paseo's config has no key
-  # for it (it hardcodes "auto"), so the launcher patches that default at each
-  # start (paseoDefaults in flake.nix); "auto" is upstream behaviour. The rest
+  # The mode new Claude agents start in, in every client, and in chats
+  # created without a mode (by another agent, the CLI): one of plan, default,
+  # acceptEdits, auto, bypassPermissions. Paseo's config has no key for it, so
+  # the launcher patches its defaults at each start (paseoDefaults in
+  # flake.nix); "auto" is upstream behaviour. The rest
   # of what a new agent starts with — model, thinking level, profiles,
   # projects — is the machine's Paseo config, declared in dotfiles
   # (configs/paseo).
