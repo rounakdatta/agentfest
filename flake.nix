@@ -803,6 +803,24 @@
             export PATH="$PATH:$BREW_PREFIX/bin"
           fi
 
+          # uv never clears what its older versions cached: each version reads
+          # only its own index folders, and by 25 Dec 2026 the old ones held
+          # 6 GB. A new uv arrives only with a new image, and before Paseo
+          # starts nothing is using the cache, which is when uv agrees to prune.
+          if command -v uv >/dev/null 2>&1 && [ -d "$HOME_DIR/.cache/uv" ]; then
+            uv_stamp="$HOME_DIR/.local/state/agentfest/uv-pruned-by"
+            uv_now="$(uv --version)"
+            if [ "$(cat "$uv_stamp" 2>/dev/null || true)" != "$uv_now" ]; then
+              log "clearing what older uv versions cached"
+              if timeout 180 uv cache prune >/dev/null 2>&1; then
+                mkdir -p "$(dirname "$uv_stamp")"
+                printf '%s\n' "$uv_now" > "$uv_stamp"
+              else
+                log "WARNING: uv cache prune did not finish; the next boot tries again"
+              fi
+            fi
+          fi
+
           # --- 5. hand over to Paseo ---------------------------------------
           # The daemon is reached through Paseo's end-to-end encrypted relay:
           # it dials out, so nothing has to listen on a public address. Its
