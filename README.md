@@ -181,6 +181,13 @@ rule. All three are compared against the version actually installed, not a
 marker file, so an install that drifted is put back. Everything else follows the opposite rule: a
 new CLI means a PR against dotfiles and a new image.
 
+**Heavy commands can run on other machines** (`workers`, off by default). Each
+machine named there gets one more pod of this image, which runs what a chat
+sends it with `offload` (dotfiles, `configs/offload`) and sends back the files
+that changed. A worker starts with an empty home: no secrets, no logins, no
+Paseo. Its NetworkPolicy lets in only this computer, and lets it reach only the
+internet, so check that the cluster enforces those.
+
 **Voice is opt-in** (`paseo.voice.enabled`). Paseo's local dictation and voice
 mode run speech models on the node's CPU, fetched once (~800 MB) into
 `~/.paseo` on the volume; the image carries the `bzip2` their archives need.
