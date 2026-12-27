@@ -78,7 +78,6 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      terminationGracePeriodSeconds: {{ $workers.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml $.Values.securityContext | nindent 8 }}
       {{- with $.Values.dnsConfig }}
@@ -102,10 +101,6 @@ spec:
           ports:
             - name: ssh
               containerPort: 2222
-          lifecycle:
-            preStop:
-              exec:
-                command: [offload, --worker, drain]
           resources:
             {{- toYaml (.resources | default $workers.resources) | nindent 12 }}
           volumeMounts:
@@ -126,11 +121,9 @@ spec:
             secretName: {{ required "workers.existingSecret must name a Secret with host_key" $workers.existingSecret }}
             defaultMode: 288  # 0440
         - name: home
-          emptyDir:
-            sizeLimit: {{ $workers.disk }}
+          emptyDir: {}
         - name: tmp
-          emptyDir:
-            sizeLimit: {{ $workers.disk }}
+          emptyDir: {}
         - name: dshm
           emptyDir:
             medium: Memory

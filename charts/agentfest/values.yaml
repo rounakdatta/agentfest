@@ -230,19 +230,16 @@ workers:
   existingSecret: ""
 
   # A small request and a wide limit: they use what a machine has left, and are
-  # the first to go when it runs short.
+  # the first to go when it runs short. The storage holds the projects copied
+  # there; a pod that goes over is replaced by an empty one.
   resources:
     requests:
       cpu: 250m
       memory: 1Gi
+      ephemeral-storage: 1Gi
     limits:
       cpu: "3"
       memory: 10Gi
-
-  # For the projects copied there. A pod that goes over is replaced.
-  disk: 60Gi
-
-  # How long a pod that is being replaced may finish what runs on it.
-  terminationGracePeriodSeconds: 1800
+      ephemeral-storage: 60Gi
 
   podAnnotations: {}
