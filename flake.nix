@@ -852,10 +852,61 @@
         '';
       };
 
+      # The same image as another pair of hands (chart: workers). A chat's
+      # `offload` comes in over ssh and finds itself on the PATH here, beside
+      # every tool it has at home. What makes the computer Rounak's stays
+      # behind: no secrets, no logins, no Paseo, and a home that starts empty.
+      worker = pkgs.writeShellApplication {
+        name = "agentfest-worker";
+        runtimeInputs = [ pkgs.coreutils pkgs.openssh pkgs.tini ];
+        text = ''
+          mkdir -p ~/.ssh ~/.local/state/nix/profiles
+          cd ~/.ssh
+
+          # The profile is only linked, not activated: activation is for a home
+          # that somebody lives in.
+          ln -sfn "$AGENTFEST_HOME_ACTIVATION" ~/.local/state/nix/profiles/home-manager
+          ln -sfn "$AGENTFEST_HOME_ACTIVATION/home-path" ~/.nix-profile
+          set +u
+          # shellcheck disable=SC1090
+          . ~/.nix-profile/etc/profile.d/hm-session-vars.sh
+          set -u
+
+          # sshd starts every session with an empty environment; this file is
+          # what they get instead.
+          PATH="${basePath}" env > environment
+
+          install -m 600 /run/secrets/agentfest-worker/host_key host_key
+          printf '%s\n' "$AGENTFEST_WORKER_KEY" > authorized_keys
+          cat > sshd_config <<END
+          Port 2222
+          HostKey $PWD/host_key
+          AuthorizedKeysFile $PWD/authorized_keys
+          AuthenticationMethods publickey
+          PermitUserEnvironment yes
+          PidFile none
+          UsePAM no
+          # (the volume's root belongs to root and its group may write)
+          StrictModes no
+          # offload runs all its commands over one connection per machine, and
+          # ends them when that connection is gone.
+          MaxSessions 200
+          ClientAliveInterval 20
+          ClientAliveCountMax 4
+          AllowAgentForwarding no
+          X11Forwarding no
+          END
+
+          cd ~
+          exec tini -- "$(command -v sshd)" -D -e -f ~/.ssh/sshd_config
+        '';
+      };
+
       rootEnv = pkgs.buildEnv {
         name = "agentfest-root";
         paths = [
           entrypoint
+          worker
           nssFiles
           fhsLoader
           pkgs.bashInteractive

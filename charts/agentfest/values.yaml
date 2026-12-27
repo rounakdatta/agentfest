@@ -212,3 +212,37 @@ tolerations: []
 # CLAUDE_REAL_BINARY overrides, other PASEO_* settings, or anything sourced
 # from another Secret.
 extraEnv: []
+
+# More hands on other machines: the same image, which does nothing but run the
+# commands a chat's `offload` sends there (dotfiles, configs/offload). They hold
+# no secrets and no logins, and nothing on them needs keeping.
+workers:
+  # One pod per entry: a name for `offload --on`, and the node it belongs on.
+  #   - name: paris
+  #     nodeSelector: { kubernetes.io/hostname: … }
+  machines: []
+
+  # The ssh key that may log in: the public half of the one in ssh.existingSecret.
+  authorizedKey: ""
+
+  # A Secret with an ssh private key at `host_key`, by which offload recognises
+  # them. Its public half is in dotfiles (programs.offload.hostKey).
+  existingSecret: ""
+
+  # A small request and a wide limit: they use what a machine has left, and are
+  # the first to go when it runs short.
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "3"
+      memory: 10Gi
+
+  # For the projects copied there. A pod that goes over is replaced.
+  disk: 60Gi
+
+  # How long a pod that is being replaced may finish what runs on it.
+  terminationGracePeriodSeconds: 1800
+
+  podAnnotations: {}
