@@ -13,7 +13,7 @@ chmod -R a+rX "$keys"  # (the containers' user is another one)
 
 docker network create workers > /dev/null
 # As in the chart: an empty home and /tmp of its own, and no root anywhere.
-run() { docker run --network workers --mount type=tmpfs,dst=/home/rounak,tmpfs-mode=1777 --mount type=tmpfs,dst=/tmp --cap-drop ALL --security-opt no-new-privileges "$@"; }
+run() { docker run --network workers --tmpfs /home/rounak:exec,mode=1777 --tmpfs /tmp:exec,mode=1777 --cap-drop ALL --security-opt no-new-privileges "$@"; }
 for name in red blue; do
   run -d --name "$name" --network-alias workers -v "$keys:/run/secrets/agentfest-worker:ro" \
     -e OFFLOAD_NAME="$name" -e AGENTFEST_WORKER_KEY="$(cat "$keys/client.pub")" "$image" agentfest-worker > /dev/null
