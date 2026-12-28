@@ -10,6 +10,9 @@ v kustomize kustomize version; v aws aws --version; v gcloud gcloud --version; v
 echo "--- Paseo"
 paseo daemon status 2>&1 | head -30
 paseo plugin ls 2>&1 | cut -c1-170; for _ in $(seq 25); do paseo provider ls > /tmp/providers 2>&1; grep -q loading /tmp/providers || break; sleep 3; done; cut -c1-110 /tmp/providers; paseo project ls 2>&1; paseo schedule ls 2>&1 | cut -c1-160
+echo "--- a terminal"
+paseo terminal create --cwd ~/personal --name rehearsal --json > /tmp/term.json 2> /tmp/term.err; t=$(jq -r '(if type == "array" then .[0] else . end) | .id // .terminalId // .terminal.id' /tmp/term.json); [ -n "$t" ] && [ "$t" != null ] || { echo "NO TERMINAL"; head -c 400 /tmp/term.json /tmp/term.err; }
+sleep 3; paseo terminal send-keys "$t" 'echo terminal-$(math 40 + 2) || echo terminal-$((40+2))' Enter > /dev/null 2>&1; sleep 4; paseo terminal capture "$t" 2>&1 | grep -E 'terminal-42|rror' | head -3; paseo terminal kill "$t" 2>&1 | head -2
 echo "--- Claude models"
 paseo provider models claude --json 2>/dev/null | jq -r '(.models? // .)[] | [.id // .model, (.isDefault // .default // false | tostring), (.defaultThinkingOptionId // ([.thinkingOptions[]? | select(.isDefault) | .id] | first) // "-" | tostring)] | @tsv' 2>&1 | head -12
 paseo provider models claude 2>&1 | head -5
