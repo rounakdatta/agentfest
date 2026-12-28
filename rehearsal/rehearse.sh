@@ -39,7 +39,7 @@ pins() { ex bash -c 'ls -la ~/personal/.mcp.json*; for f in ~/personal/.mcp.json
   for d in ~/.npm/_npx/*/; do echo "npx $(basename $d): $(jq -c .dependencies $d/package.json 2> /dev/null)"; done; grep -oE "(strava-mcp-server|hevy-mcp)@[0-9.]+" "$AGENTFEST_HOME_ACTIVATION/activate" | sort | uniq -c'; }
 servers() { ex bash -c 'mkdir -p /tmp/stub; printf "#!/bin/sh\necho dummy\n" > /tmp/stub/pass; chmod +x /tmp/stub/pass; export PATH=/tmp/stub:$PATH
   for s in strava hevy; do node /rehearsal/mcp-start.mjs ~/personal "$s" 2>&1 | tail -3 & done; wait'; }
-group "today"; boot "$old" 0.21.5 2.1.354 0.179.0; pins; servers; pins; end
-group "upgraded"; halt; boot "$new" 0.22.4 2.1.358 0.180.0; docker logs pc 2>&1 | grep -n 'Activating'; pins; servers; pins; ex bash /rehearsal/terminal.sh; end
-group "upgraded, second boot"; halt; boot "$new" 0.22.4 2.1.358 0.180.0; pins; end
+group "today"; boot "$old" 0.21.5 2.1.354 0.179.0; pins; end
+group "upgraded"; halt; boot "$new" 0.22.4 2.1.358 0.180.0; docker logs pc 2>&1 | grep -n 'jq:'; pins; servers; ex bash /rehearsal/terminal.sh; ex paseo plugin ls 2>&1 | cut -c1-150; ex cat "/home/rounak/.paseo/config.json" | jq -r '.plugins.ink.path'; end
+group "upgraded, second boot with a missing file"; ex rm /home/rounak/personal/.mcp.json /home/rounak/work/.mcp.json; halt; boot "$new" 0.22.4 2.1.358 0.180.0; pins; ex bash -c 'jq -r ".mcpServers|keys|join(\" \")" ~/personal/.mcp.json ~/work/.mcp.json ~/.claude.json'; end
 exit 0
