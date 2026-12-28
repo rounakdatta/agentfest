@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # What the running computer says about itself.
 v() { printf '%-14s %s\n' "$1" "$(timeout 60 "${@:2}" 2>&1 | grep -m1 -E '[0-9]+\.[0-9]+' | cut -c1-90)"; }
+export PATH="$HOME/.npm-packages/bin:$PATH"
 echo "--- versions"
 v node node --version; v claude claude --version; v codex codex --version; v paseo paseo --version; v opencode opencode --version
 v agy agy --version; v agent-browser agent-browser --version; v bw bw --version; v uv uv --version; v gh gh --version; v fish fish --version
@@ -17,6 +18,6 @@ for p in agent-mcp agent-context seamless-claude-accounts hopkins ink; do paseo 
 echo "--- editor and shell"
 timeout 100 nvim --headless "+lua vim.defer_fn(function() vim.cmd([[messages]]) vim.cmd([[qa!]]) end, 20000)" 2>&1 | tail -c 600; echo; echo "nvim exit $?"
 b=$(find ~/.local/share/nvim -name copilot-language-server -type f 2> /dev/null | tail -1); [ -n "$b" ] && { "$b" --version 2>&1 | tail -1 | cut -c1-200; }
-timeout 30 fish -lc "functions -q nvm; and echo nvm function loaded; fish_prompt; echo; veans --version; abbr | count" 2>&1 | tail -5
+timeout 30 fish -lc "functions -q nvm; and echo nvm function loaded; fish_prompt; echo; veans --version; abbr | count" 2>&1 | tail -14 | cut -c1-90
 echo "--- set-up"; ls -d ~/.claude/skills/* 2> /dev/null | head -3; readlink ~/.local/state/home-manager/gcroots/current-home | cut -d- -f1 | tail -c 9; echo "${AGENTFEST_HOME_ACTIVATION##*/}" | cut -c1-8
 timeout 100 festie-doctor 2>&1 | grep -E 'FAIL|failed' | head -12
