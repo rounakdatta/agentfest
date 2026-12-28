@@ -1,0 +1,7 @@
+model_provider = "mock"
+
+[model_providers.mock]
+name = "Mock"
+base_url = "http://host.docker.internal:9009/v1"
+wire_api = "responses"
+env_key = "MOCK_KEY"
