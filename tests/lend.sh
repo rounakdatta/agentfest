@@ -16,7 +16,7 @@ start() {
 }
 # shellcheck disable=SC2016  # (here and below: it expands in the container)
 start --name work -e AGENTFEST_DOOR_KEY="$(cat "$keys/lend.pub")" "$image" bash -c '
-  mkdir -p ~/.local/state/nix/profiles
+  mkdir -p ~/.local/state/nix/profiles ~/work/plan && git init -q ~/work/plan && echo only-here > ~/work/plan/a
   for p in /nix/store/*-home-manager-generation; do
     [ ! -e "$p/home-path/bin/lend-notes" ] || ln -s "$p" ~/.local/state/nix/profiles/home-manager
   done
@@ -45,6 +45,7 @@ check "notes come over" "on work 'cat ~/$note-work/memory/home.md && cat ~/$note
 on work "for d in work personal; do echo 'from there' > ~/$note-\$d/memory/there.md; done"
 check "those on work come back" "on home 'cat ~/$note-work/memory/there.md'"
 check "personal ones don't" "! on home 'cat ~/$note-personal/memory/there.md'"
+check "work that exists only there is copied" "on home 'test -s ~/.local/share/lend/from-there/.local/share/lend/spare/work--plan.bundle'"
 docker stop -t 5 home > /dev/null
 check "nothing is lent once home hangs up" "! on work 'pass show work/token' && ! on work 'cat ~/.password-store'"
 
