@@ -45,7 +45,9 @@ check "notes come over" "on work 'cat ~/$note-work/memory/home.md && cat ~/$note
 on work "for d in work personal; do echo 'from there' > ~/$note-\$d/memory/there.md; done"
 check "those on work come back" "on home 'cat ~/$note-work/memory/there.md'"
 check "personal ones don't" "! on home 'cat ~/$note-personal/memory/there.md'"
-check "work that exists only there is copied" "on home 'test -s ~/.local/share/lend/from-there/.local/share/lend/spare/work--plan.bundle'"
+check "work that exists only there is copied" "on home 'cd ~/.local/share/lend/from-there/.local/share/lend/spare && test -s work%2Fplan.bundle && test -s work%2Fplan.json'"
+docker kill home > /dev/null; docker start home > /dev/null  # (its connection still stands at the door, for half a minute)
+check "home was killed and starts anew: it is back by itself" "[ \"\$(on work 'timeout 20 pass show work/token')\" = of-work ]"
 docker stop -t 5 home > /dev/null
 check "nothing is lent once home hangs up" "! on work 'pass show work/token' && ! on work 'cat ~/.password-store'"
 
