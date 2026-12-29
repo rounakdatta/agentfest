@@ -44,7 +44,7 @@ ingress at all.
 
 | Concern | Owner |
 |---|---|
-| What the machine *is* (vim, tmux, fish, git, claude, MCP servers) | [`dotfiles`](https://github.com/rounakdatta/dotfiles) → `hosts/festie` |
+| What the machine *is* (vim, tmux, fish, git, claude, MCP servers) | [`dotfiles`](https://github.com/rounakdatta/dotfiles) → `hosts/festie`, or `hosts/puffin` for the work computer |
 | Packaging that into an image, and deploying it | this repo |
 | Agents, terminals, schedules, the phone and desktop apps | [Paseo](https://github.com/getpaseo/paseo) (upstream, one line patched — see below) |
 | CPU, RAM, disk, network, secrets, backups | [`homelab.setup`](https://github.com/rounakdatta/homelab.setup) |
@@ -188,17 +188,28 @@ that changed. A worker starts with an empty home: no secrets, no logins, no
 Paseo. Its NetworkPolicy lets in only this computer, and lets it reach only the
 internet, so check that the cluster enforces those.
 
+**The image holds two computers.** `AGENTFEST_PROFILE=puffin` makes a pod the work
+computer (dotfiles, `hosts/puffin`), which has the same tools and skills but no
+private key, no password store and no logins. Home calls it and lends it those for
+as long as it stays connected (dotfiles, `configs/lend`):
+
+- at home, `lend run` starts with the pod. `LEND_TO` says whom to call; without it
+  only the copies of the agents' notes are kept, in `LEND_KEPT`;
+- on the work computer, `AGENTFEST_DOOR_KEY` starts a door: an sshd on port 2222 that
+  lets in this one key. Nothing there can open a connection to home.
+
+`tests/lend.sh` starts both from the image and connects them.
+
 **Voice is opt-in** (`paseo.voice.enabled`). Paseo's local dictation and voice
 mode run speech models on the node's CPU, fetched once (~800 MB) into
 `~/.paseo` on the volume; the image carries the `bzip2` their archives need.
 The voice conversation itself is a hidden Claude session on the same plan.
 
 **The SSH key is effectively required.** dotfiles' `claude-skills` module clones
-`agent-smith` during home-manager activation, and that clone is not fault
-tolerant. Without a key that can read it, activation fails. The entrypoint
-deliberately continues anyway and starts Paseo, so a broken activation leaves
-you with a reachable terminal to debug from rather than a crash-looping pod —
-but the environment is incomplete until the key is mounted.
+`agent-smith` during home-manager activation. Without a key that can read it the
+computer works, but has none of those skills. If activation itself breaks, the
+entrypoint deliberately continues and starts Paseo, which leaves you with a
+reachable terminal to debug from rather than a crash-looping pod.
 
 **`local-path` is node-local.** The PVC pins the pod to whichever node first
 schedules it. Pin the pod with a `nodeSelector` from its very first deploy, or
