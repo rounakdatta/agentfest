@@ -194,7 +194,8 @@ private key, no password store and no logins. Home calls it and lends it those f
 as long as it stays connected (dotfiles, `configs/lend`):
 
 - at home, `lend run` starts with the pod. `LEND_TO` says whom to call; without it
-  only the copies of the agents' notes are kept, in `LEND_KEPT`;
+  only the copies of the agents' notes are kept, in `LEND_KEPT`. Once an hour it also
+  fetches a copy of the work that exists only over there;
 - on the work computer, `AGENTFEST_DOOR_KEY` starts a door: an sshd on port 2222 that
   lets in this one key. Nothing there can open a connection to home.
 
