@@ -514,7 +514,8 @@
           PASEO_VERSION="''${AGENTFEST_PASEO_VERSION:-${defaultPaseoVersion}}"
           CLAUDE_CODE_VERSION="''${AGENTFEST_CLAUDE_CODE_VERSION:-${defaultClaudeCodeVersion}}"
           CODEX_VERSION="''${AGENTFEST_CODEX_VERSION:-${defaultCodexVersion}}"
-          case "''${AGENTFEST_PROFILE:-festie}" in
+          PROFILE="''${AGENTFEST_PROFILE:-festie}"
+          case "$PROFILE" in
             puffin) export AGENTFEST_HOME_ACTIVATION="${puffinActivation}" ;;
           esac
           ACTIVATION="''${AGENTFEST_HOME_ACTIVATION:-${homeActivation}}"
@@ -557,7 +558,7 @@
               # which is exactly the kind of "works on restart" mystery worth
               # not shipping.
               install -m 600 "$SSH_SOURCE/personal.pem" "$HOME_DIR/.ssh/id_rsa"
-            else
+            elif [ "$PROFILE" = festie ]; then
               log "no personal.pem — git over ssh and the agent-smith clone will fail"
             fi
 
@@ -570,7 +571,7 @@
               # homedir, and the PVC's fsGroup makes it exactly that.
               mkdir -p "$HOME_DIR/.gnupg"
               chmod 700 "$HOME_DIR/.gnupg"
-            else
+            elif [ "$PROFILE" = festie ]; then
               log "no private.key — gpg keyring stays empty, so pass cannot decrypt"
             fi
 
@@ -609,7 +610,7 @@
           # On a fresh volume this populates an empty /home/rounak; on every
           # later boot it reconciles the home against whatever the image now
           # carries, which is how an image bump reaches the running computer.
-          log "activating festie home profile"
+          log "activating $PROFILE home profile"
           mkdir -p "$HOME_DIR/.local/state/nix/profiles"
 
           # home-manager refuses to overwrite a file it does not own, and
