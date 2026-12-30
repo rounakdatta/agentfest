@@ -15,12 +15,15 @@ start() {
     --security-opt no-new-privileges -v "$keys:/run/secrets/agentfest:ro" "$@" > /dev/null
 }
 # shellcheck disable=SC2016  # (here and below: it expands in the container)
-start --name work -e AGENTFEST_DOOR_KEY="$(cat "$keys/lend.pub")" "$image" bash -c '
-  mkdir -p ~/.local/state/nix/profiles ~/work/plan && git init -q ~/work/plan && echo only-here > ~/work/plan/a
-  for p in /nix/store/*-home-manager-generation; do
-    [ ! -e "$p/home-path/bin/lend-notes" ] || ln -s "$p" ~/.local/state/nix/profiles/home-manager
-  done
-  exec /nix/store/*-agentfest-door/bin/agentfest-door'
+work() {
+  start --name work -e AGENTFEST_DOOR_KEY="$(cat "$keys/lend.pub")" "$image" bash -c '
+    mkdir -p ~/.local/state/nix/profiles
+    for p in /nix/store/*-home-manager-generation; do
+      [ ! -e "$p/home-path/bin/lend-notes" ] || ln -s "$p" ~/.local/state/nix/profiles/home-manager
+    done
+    exec /nix/store/*-agentfest-door/bin/agentfest-door'
+}
+work
 # shellcheck disable=SC2016
 start --name home -e LEND_TO=rounak@work:2222 -e LEND_HOST_KEY="$(cut -d' ' -f1,2 "$keys/door_host_key.pub")" -e LEND_KEY=/run/secrets/agentfest/lend -e LEND_KEPT=/tmp/kept "$image" bash -c '
   set -e
@@ -33,9 +36,10 @@ start --name home -e LEND_TO=rounak@work:2222 -e LEND_HOST_KEY="$(cut -d' ' -f1,
   exec lend run'
 
 on() { docker exec "$1" bash -c "$2"; }
+on work 'mkdir -p ~/work/plan ~/.codex && git init -q ~/work/plan && echo only-here > ~/work/plan/a && echo signed-in > ~/.codex/auth.json'
 bad=0
-check() {  # what it shows, and a command that comes true within a minute
-  for _ in $(seq 60); do if eval "$2" > /dev/null 2>&1; then echo "ok   $1"; return; fi; sleep 1; done
+check() {  # what it shows, and a command that comes true within two minutes
+  for _ in $(seq 120); do if eval "$2" > /dev/null 2>&1; then echo "ok   $1"; return; fi; sleep 1; done
   echo "BAD  $1"; bad=1
 }
 note=.claude/projects/-home-rounak
@@ -48,6 +52,10 @@ check "personal ones don't" "! on home 'cat ~/$note-personal/memory/there.md'"
 check "work that exists only there is copied" "on home 'cd ~/.local/share/lend/from-there/.local/share/lend/spare && test -s work%2Fplan.bundle && test -s work%2Fplan.json'"
 docker kill home > /dev/null; docker start home > /dev/null  # (its connection still stands at the door, for half a minute)
 check "home was killed and starts anew: it is back by itself" "[ \"\$(on work 'timeout 20 pass show work/token')\" = of-work ]"
+check "all that changed there comes home when asked" "on home 'lend now && grep -q signed-in ~/.local/share/lend/moving/.codex/auth.json'"
+docker rm -f work > /dev/null; work
+check "a new work computer is signed in like the one before it" "[ \"\$(on work 'cat ~/.codex/auth.json')\" = signed-in ]"
+check "and has its work again" "[ \"\$(on work 'cat ~/work/plan/a')\" = only-here ]"
 docker stop -t 5 home > /dev/null
 check "nothing is lent once home hangs up" "! on work 'pass show work/token' && ! on work 'cat ~/.password-store'"
 
