@@ -197,7 +197,9 @@ as long as it stays connected (dotfiles, `configs/lend`):
   only the copies of the agents' notes are kept, in `LEND_KEPT`. Once an hour it also
   fetches a copy of the work that exists only over there;
 - on the work computer, `AGENTFEST_DOOR_KEY` starts a door: an sshd on port 2222 that
-  lets in this one key. Nothing there can open a connection to home.
+  lets in this one key. It also leads to the Paseo there, so that the app reaches its
+  chats without the detour over Paseo's relay. Nothing there can open a connection to
+  home.
 
 `tests/lend.sh` starts both from the image and connects them.
 
