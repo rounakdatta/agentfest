@@ -879,9 +879,9 @@
       };
 
       # Where home comes in on the work computer: with the one key, as the one
-      # user, to run commands here and to bring what it lends. Nothing here gets
-      # a way out through it: a connection only ever carries from here to home
-      # what home itself asked to have carried.
+      # user, to run commands here, to bring what it lends, and to talk to the
+      # Paseo here. Nothing here gets a way out through it: a connection only ever
+      # carries from here to home what home itself asked to have carried.
       door = pkgs.writeShellApplication {
         name = "agentfest-door";
         runtimeInputs = [ pkgs.coreutils pkgs.openssh ];
@@ -902,8 +902,10 @@
           StrictModes no
           SetEnv PATH=${basePath}
           # What home lends arrives at addresses home names, in place of what an
-          # earlier connection left.
-          AllowTcpForwarding remote
+          # earlier connection left. The other way it leads to the Paseo here (dotfiles,
+          # configs/lend/paseo.py) and to nothing else.
+          AllowTcpForwarding yes
+          PermitOpen 127.0.0.1:6767
           AllowStreamLocalForwarding remote
           GatewayPorts clientspecified
           StreamLocalBindUnlink yes

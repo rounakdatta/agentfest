@@ -27,8 +27,9 @@ work
 # shellcheck disable=SC2016
 start --name home -e LEND_TO=rounak@work:2222 -e LEND_HOST_KEY="$(cut -d' ' -f1,2 "$keys/door_host_key.pub")" -e LEND_KEY=/run/secrets/agentfest/lend -e LEND_KEPT=/tmp/kept "$image" bash -c '
   set -e
-  mkdir -p ~/.local/state/nix/profiles ~/.claude/projects/-home-rounak-{work,personal}/memory
+  mkdir -p ~/.local/state/nix/profiles ~/.config ~/.claude/projects/-home-rounak-{work,personal}/memory
   ln -s "$AGENTFEST_HOME_ACTIVATION" ~/.local/state/nix/profiles/home-manager
+  jq "{paseo}" "$AGENTFEST_HOME_ACTIVATION/home-files/.config/lend.json" > ~/.config/lend.json  # (its other settings are about browsers and a disk, and neither is here)
   gpg --batch --quiet --passphrase "" --quick-gen-key throwaway@example.com default default never
   pass init throwaway@example.com
   echo of-work | pass insert -m work/token; echo of-the-bank | pass insert -m bank/main; echo bank | pass insert -m lend/never
@@ -50,6 +51,11 @@ on work "for d in work personal; do echo 'from there' > ~/$note-\$d/memory/there
 check "those on work come back" "on home 'cat ~/$note-work/memory/there.md'"
 check "personal ones don't" "! on home 'cat ~/$note-personal/memory/there.md'"
 check "work that exists only there is copied" "on home 'cd ~/.local/share/lend/from-there/.local/share/lend/spare && test -s work%2Fplan.bundle && test -s work%2Fplan.json'"
+docker exec -d work node -e 'require("http").createServer((_, r) => r.end("of the Paseo there")).listen(6767, "127.0.0.1")'
+# shellcheck disable=SC2016
+ask='printf "GET / HTTP/1.0\r\n\r\n" | timeout 20 ssh -F "$AGENTFEST_HOME_ACTIVATION/home-files/.ssh/config" -o BatchMode=yes -W'
+check "home gets to the Paseo there, by the name that Paseo has for the door" "on home '$ask 127.0.0.1:6767 puffin-door' | grep 'of the Paseo there'"
+check "and to nothing else there" "! on home '$ask 127.0.0.1:2222 puffin-door' | grep SSH"
 docker kill home > /dev/null; docker start home > /dev/null  # (its connection still stands at the door, for half a minute)
 check "home was killed and starts anew: it is back by itself" "[ \"\$(on work 'timeout 20 pass show work/token')\" = of-work ]"
 check "all that changed there comes home when asked" "on home 'lend now && grep -q signed-in ~/.local/share/lend/moving/.codex/auth.json'"
