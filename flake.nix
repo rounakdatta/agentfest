@@ -73,6 +73,10 @@
       # laptop's environment, evaluated for Linux.
       homeActivation = dotfiles.homeConfigurations.festie.activationPackage;
 
+      # The same for the work computer, which has nothing of Rounak's own.
+      # AGENTFEST_PROFILE says which of the two a pod is.
+      puffinActivation = dotfiles.homeConfigurations.puffin.activationPackage;
+
       # Paseo ships several releases a week, so it is pinned by the *chart*
       # rather than baked into the image: bumping it is a values.yaml edit and
       # a pod restart, not an image rebuild. It installs into the persistent
@@ -510,6 +514,10 @@
           PASEO_VERSION="''${AGENTFEST_PASEO_VERSION:-${defaultPaseoVersion}}"
           CLAUDE_CODE_VERSION="''${AGENTFEST_CLAUDE_CODE_VERSION:-${defaultClaudeCodeVersion}}"
           CODEX_VERSION="''${AGENTFEST_CODEX_VERSION:-${defaultCodexVersion}}"
+          PROFILE="''${AGENTFEST_PROFILE:-festie}"
+          case "$PROFILE" in
+            puffin) export AGENTFEST_HOME_ACTIVATION="${puffinActivation}" ;;
+          esac
           ACTIVATION="''${AGENTFEST_HOME_ACTIVATION:-${homeActivation}}"
 
           log() { printf '[agentfest] %s\n' "$*"; }
@@ -550,7 +558,7 @@
               # which is exactly the kind of "works on restart" mystery worth
               # not shipping.
               install -m 600 "$SSH_SOURCE/personal.pem" "$HOME_DIR/.ssh/id_rsa"
-            else
+            elif [ "$PROFILE" = festie ]; then
               log "no personal.pem — git over ssh and the agent-smith clone will fail"
             fi
 
@@ -563,7 +571,7 @@
               # homedir, and the PVC's fsGroup makes it exactly that.
               mkdir -p "$HOME_DIR/.gnupg"
               chmod 700 "$HOME_DIR/.gnupg"
-            else
+            elif [ "$PROFILE" = festie ]; then
               log "no private.key — gpg keyring stays empty, so pass cannot decrypt"
             fi
 
@@ -602,7 +610,7 @@
           # On a fresh volume this populates an empty /home/rounak; on every
           # later boot it reconciles the home against whatever the image now
           # carries, which is how an image bump reaches the running computer.
-          log "activating festie home profile"
+          log "activating $PROFILE home profile"
           mkdir -p "$HOME_DIR/.local/state/nix/profiles"
 
           # home-manager refuses to overwrite a file it does not own, and
@@ -831,6 +839,24 @@
             log "WARNING: link controls this machine, as this user, with its keys."
           fi
 
+          # --- 5a. two computers (dotfiles, configs/lend) --------------------
+          # Home calls the work computer and lends it passwords and browsers for
+          # as long as it stays connected; the work computer only has a door.
+          # Each comes back by itself after a crash. They come up behind Paseo,
+          # which waits for neither.
+          keep_up() {
+            while :; do
+              "$@" 2>&1 | while IFS= read -r line; do log "$(basename "$1"): $line"; done || true
+              sleep 10
+            done
+          }
+          if [ -n "''${AGENTFEST_DOOR_KEY:-}" ]; then
+            keep_up ${door}/bin/agentfest-door &
+          fi
+          if command -v lend >/dev/null 2>&1; then
+            keep_up lend run &
+          fi
+
           log "starting Paseo on ''${PASEO_LISTEN:-127.0.0.1:6767} (relay ''${PASEO_RELAY_ENABLED:-per config})"
 
           # Through tini, so that PID 1 reaps. Exec'ing a server directly makes
@@ -849,6 +875,46 @@
           # is 60s precisely so a long build is not truncated, and that only
           # works if the children are actually signalled.
           exec tini -g -- ${paseoRun}/bin/agentfest-paseo "$PASEO_SERVER_ROOT"
+        '';
+      };
+
+      # Where home comes in on the work computer: with the one key, as the one
+      # user, to run commands here and to bring what it lends. Nothing here gets
+      # a way out through it: a connection only ever carries from here to home
+      # what home itself asked to have carried.
+      door = pkgs.writeShellApplication {
+        name = "agentfest-door";
+        runtimeInputs = [ pkgs.coreutils pkgs.openssh ];
+        text = ''
+          mkdir -p ~/.local/state/door ~/.cache/lend
+          chmod 700 ~/.local/state/door ~/.cache/lend
+          cd ~/.local/state/door
+          install -m 600 "''${AGENTFEST_SSH_DIR:-/run/secrets/agentfest}/door_host_key" host_key
+          printf '%s\n' "$AGENTFEST_DOOR_KEY" > authorized_keys
+          cat > sshd_config <<END
+          Port 2222
+          HostKey $PWD/host_key
+          AuthorizedKeysFile $PWD/authorized_keys
+          AuthenticationMethods publickey
+          PidFile none
+          UsePAM no
+          # (the volume's root belongs to root and its group may write)
+          StrictModes no
+          SetEnv PATH=${basePath}
+          # What home lends arrives at addresses home names, in place of what an
+          # earlier connection left.
+          AllowTcpForwarding remote
+          AllowStreamLocalForwarding remote
+          GatewayPorts clientspecified
+          StreamLocalBindUnlink yes
+          StreamLocalBindMask 0177
+          MaxSessions 100
+          ClientAliveInterval 10
+          ClientAliveCountMax 3
+          AllowAgentForwarding no
+          X11Forwarding no
+          END
+          exec "$(command -v sshd)" -D -e -f sshd_config
         '';
       };
 
@@ -971,7 +1037,7 @@
 
         # Exposed on their own so CI (and a human) can build/inspect the
         # environment without producing a whole image.
-        inherit entrypoint homeActivation paseoRun;
+        inherit entrypoint homeActivation puffinActivation paseoRun door;
 
         # includeNixDB (via the *WithNixDb variant) is load-bearing, not a
         # nicety: home-manager's activate shells out to nix-env to set the
