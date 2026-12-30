@@ -27,8 +27,9 @@ work
 # shellcheck disable=SC2016
 start --name home -e LEND_TO=rounak@work:2222 -e LEND_HOST_KEY="$(cut -d' ' -f1,2 "$keys/door_host_key.pub")" -e LEND_KEY=/run/secrets/agentfest/lend -e LEND_KEPT=/tmp/kept "$image" bash -c '
   set -e
-  mkdir -p ~/.local/state/nix/profiles ~/.claude/projects/-home-rounak-{work,personal}/memory
+  mkdir -p ~/.local/state/nix/profiles ~/.config ~/.claude/projects/-home-rounak-{work,personal}/memory
   ln -s "$AGENTFEST_HOME_ACTIVATION" ~/.local/state/nix/profiles/home-manager
+  jq "{paseo}" "$AGENTFEST_HOME_ACTIVATION/home-files/.config/lend.json" > ~/.config/lend.json  # (its other settings are about browsers and a disk, and neither is here)
   gpg --batch --quiet --passphrase "" --quick-gen-key throwaway@example.com default default never
   pass init throwaway@example.com
   echo of-work | pass insert -m work/token; echo of-the-bank | pass insert -m bank/main; echo bank | pass insert -m lend/never
